@@ -1,86 +1,26 @@
+# GrowPilot AI validation
 
-```markdown
-# Tests — SEO Growth System
+Run these commands from the repository root with Python 3.10 or later. They need no account, network access or third-party packages.
 
-This folder will contain automated tests for the SEO Growth System.
-
-## Current Status
-
-Automated tests are not implemented yet.
-
-The system is currently validated through:
-
-- manual pipeline execution
-- Docker health checks
-- SQL count checks
-- ML training output
-- explainability output
-- decision engine output
-
-## Planned Tests
-
-### Database Tests
-
-Planned checks:
-
-- base table exists
-- required views exist
-- `actions_log` exists
-- `action_outcomes` exists
-- `v_kpi_daily` exists
-
-### Pipeline Tests
-
-Planned checks:
-
-- daily pipeline runs without error
-- actions are generated
-- duplicate actions are prevented
-- ML dataset is exported
-- reports are generated
-
-### ML Tests
-
-Planned checks:
-
-- training file exists
-- model artifact is created
-- metrics file is created
-- prediction sample is created
-- explainability files are created
-
-### Decision Engine Tests
-
-Planned checks:
-
-- decision output files are created
-- summary CSV exists
-- details JSONL exists
-- required columns exist
-
-### Future Test Tools
-
-Potential tools:
-
-- pytest
-- SQL validation scripts
-- Docker-based test runs
-- CI checks with GitHub Actions
-
-## Current Manual Health Check
-
-Run:
-
-```powershell
-.\ops\check_system.ps1
-````
-
-Expected current output:
-
-```text
-actions: 22
-outcomes: 0
-v_kpi_daily: 0 rows
+```sh
+python demo.py
+python -m unittest discover -s tests -v
 ```
 
-````
+[The tests](test_demo.py) cover the synthetic panel, per-query rates, page scores, the strict impression cutoff, aggregation order, rounding and CSV safety. They exercise a small Python reference implementation. The database check below tests the SQL separately.
+
+## Expected results
+
+| Check | Expected value |
+| --- | --- |
+| Synthetic input | 320 rows, 3 pages, 80 dates |
+| Aggregated page history | 240 page-days |
+| Page review rule | 78,400 for the collection and 77,600 for the guide |
+| Boundary case | The sizing page has exactly 60,000 impressions and is excluded |
+| Training dataset | 177 rows after a 7-row lookback and 14-row lookahead per page |
+
+## Integration checks
+
+The GitHub Actions smoke test uses a disposable PostgreSQL 15 container. It loads the synthetic input, executes the SQL pipeline and checks the deterministic page rule twice. It filters by reason code because the separate training-action generator adds randomized rows. It runs the model, SHAP and decision scripts and checks output counts and probability ranges.
+
+This checks that the stages work together. Synthetic examples cannot establish predictive accuracy or the effect of SEO interventions. Windows PowerShell, Google authorization and live Search Console properties are outside this test.
