@@ -168,7 +168,7 @@ def main():
     out["y_true"] = y_test.values
     out["y_proba"] = y_proba
     out["y_pred"] = y_pred
-    out.sort_values(["page", "date"], inplace=True)
+    out = out.sort_values(["page", "date"])
     out.head(200).to_csv(sample_preds_path, index=False)
 
     print("✅ Training finished.")
