@@ -1,0 +1,84 @@
+name: GrowPilot smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - demo.py
+      - tests/**
+      - sql/**
+      - ml/**
+      - .github/workflows/smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Check the demo and prepare synthetic data
+        run: |
+          python3 -m unittest discover -s tests -v
+          python3 demo.py --csv "$RUNNER_TEMP/fixture/synthetic_gsc.csv"
+
+      - name: Exercise PostgreSQL and verify page scores on rerun
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name gp-db --network none \
+            -e POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
+            -v "$PWD/sql:/sql:ro" -v "$RUNNER_TEMP/fixture:/data" postgres:15
+          trap 'docker rm -f gp-db' EXIT
+          for i in {1..45}; do
+            if docker exec gp-db pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          db() { docker exec gp-db psql -X -U postgres -v ON_ERROR_STOP=1 "$@"; }
+          db -f /sql/run-bootstrap.sql
+          db -f /sql/run-daily.sql
+          db -f /sql/13-create-action-outcomes.sql
+          db -f /sql/15-kpi-daily.sql
+          test "$(db -Atc 'SELECT count(*) FROM v_gsc_page_daily')" = 240
+          test "$(db -Atc 'SELECT count(*) FROM v_ml_training_dataset')" = 177
+          check_scores() {
+            local result
+            result=$(db -Atc "SELECT page, priority_score::int FROM actions_log
+              WHERE reason_code='HIGH_IMPRESSIONS_LOW_CTR' ORDER BY page")
+            echo "$result"
+            test "$result" = $'/collections/trail-shoes|78400\n/guides/trail-shoes|77600'
+          }
+          check_scores
+          db -f /sql/07-decision-opportunities.sql
+          check_scores
+
+      - name: Train, explain and validate decisions
+        run: |
+          docker run --rm -i -v "$PWD/ml:/app/ml:ro" -v "$RUNNER_TEMP/fixture:/data" \
+            python:3.11-slim sh -es <<'SHELL'
+          pip install -q --disable-pip-version-check --only-binary=:all: numpy pandas joblib scikit-learn shap
+          python /app/ml/train-model.py
+          python /app/ml/explain-model.py
+          python /app/ml/decision-engine.py
+          python - <<'PY'
+          import csv
+          import json
+          from pathlib import Path
+
+          root = Path("/data/decisions")
+          with (root / "seo_actions_summary.csv").open() as stream:
+              rows = list(csv.DictReader(stream))
+          records = [json.loads(line) for line in (root / "seo_actions_details.jsonl").read_text().splitlines()]
+          assert len(rows) == len(records) == 177
+          assert all(0 <= r["prediction_proba"] <= 1 for r in records)
+          assert any(r["top_signals"] for r in records)
+          assert {(r["page"], r["date"]) for r in rows} == {(r["page"], r["date"]) for r in records}
+          print("Verified 177 synthetic decisions and their explanations.")
+          PY
+          SHELL
