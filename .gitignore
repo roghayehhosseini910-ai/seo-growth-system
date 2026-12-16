@@ -33,6 +33,12 @@ data/decisions/*.jsonl
 # Real SEO data
 data/gsc_real.csv
 
+# Local pipeline outputs can contain page URLs and search queries
+data/daily_report.csv
+data/top_queries.csv
+data/ml_training.csv
+data/synthetic_gsc.csv
+
 # Temporary exports
 *.log
 *.tmp
