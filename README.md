@@ -1,299 +1,68 @@
+# GrowPilot AI
 
-````markdown
-# SEO Growth System
-
-Production-oriented AI-driven SEO automation and decision intelligence platform built with Python, PostgreSQL, SQL, Docker and machine learning pipelines.
-
-This project was designed as a real-world engineering portfolio system to demonstrate practical skills in:
-
-- data engineering
-- automation workflows
-- SEO analytics
-- decision systems
-- machine learning pipelines
-- explainability
-- KPI evaluation
-- Docker-based infrastructure
-
----
-
-# Project Goal
+**SEO Growth System** · Technical SEO · Python · PostgreSQL · scikit-learn · SHAP
 
-Modern SEO teams work with large amounts of performance data, but identifying optimization opportunities is often manual, repetitive and difficult to scale.
+**Which page should I investigate first, and why?** I built GrowPilot AI to help answer that question when a Google Search Console export contains more pages than I can review in a day.
 
-The goal of this project is to transform raw SEO performance data into:
+The prototype takes two approaches. A SQL rule flags high-visibility pages for review. A separate model estimates whether a page’s click-through rate (CTR) will rise. Both produce leads for an SEO specialist to investigate.
 
-- structured data pipelines
-- automated SEO insights
-- prioritized optimization actions
-- ML-ready datasets
-- explainable decision logic
-- KPI-driven evaluation workflows
+[Review a decision](#a-page-worth-reviewing) · [Explore the code](#inside-the-pipeline) · [Set up locally](#local-development) · [Connect on LinkedIn](https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9/)
 
----
+## A page worth reviewing
 
-# What the System Does
+Imagine a category page with **80,000 impressions** and a **2% mean daily CTR** over the available dates. These numbers are illustrative.
 
-The platform:
+| Step | What happens |
+| --- | --- |
+| Select | The [SQL rule](sql/07-decision-opportunities.sql) selects pages with more than 60,000 total impressions. |
+| Score | The priority score is `80,000 × (1 − 0.02) = 78,400`. Use it to rank pages. It does not estimate additional clicks. |
+| Review | I would compare queries, positions and search intent before rewriting the title or description. |
 
-1. Ingests SEO performance data
-2. Stores and processes data in PostgreSQL
-3. Builds SQL-based reporting and analytics views
-4. Generates prioritized SEO recommendations
-5. Maintains idempotent action logging
-6. Creates ML-ready datasets
-7. Trains machine learning models
-8. Generates explainability outputs using SHAP
-9. Evaluates outcomes and KPI metrics
-10. Automates daily workflows using Docker and scripts
+The rule uses the unweighted mean of daily CTR values. A quiet day counts as much as a busy one. It also has no low-CTR threshold, so a page can qualify on volume alone. I would check whether a shift in the query mix explains the apparent opportunity.
 
----
+## Inside the pipeline
 
-# Real Data Integration
+| Stage | Implementation |
+| --- | --- |
+| Prepare data | [PostgreSQL views](sql/03-create-views.sql) aggregate clicks, impressions, CTR and position by day, query and page. |
+| Record candidates | The [action log](sql/09-create-actions-log.sql) stores the page, reason, score and suggested changes. The page rule skips duplicate hashes on repeated runs. |
+| Build a training set | [Features](sql/11-feature-engineering.sql) and [labels](sql/10-ml-training-dataset.sql) feed the training CSV. |
+| Fit a baseline | [Logistic regression](ml/train-model.py) uses a date-based train/test split. |
+| Explain predictions | [SHAP](ml/explain-model.py) highlights features behind a prediction. The [decision script](ml/decision-engine.py) maps signals to review suggestions and writes CSV and JSONL files. |
+| Track outcomes | [Outcome records](sql/13-create-action-outcomes.sql) feed a [daily KPI view](sql/15-kpi-daily.sql) when evaluation data is available. |
 
-The system supports real Google Search Console API ingestion.
+### What the model predicts
 
-Using Google OAuth authentication, the pipeline retrieves real SEO performance data and imports it into PostgreSQL for downstream analytics and decision workflows.
+The default target, `label_ctr_uplift_14d`, checks whether future CTR is at least **1.05 times** the current CTR. For example, 2.00% to 2.10% meets the threshold. SQL looks 14 observations ahead for each page. That corresponds to 14 calendar days only with complete daily coverage.
 
-Current imported dataset includes:
+A high probability means the model expects CTR to rise. It cannot tell us how much a proposed edit would contribute. SHAP explains the prediction, and a separate evaluation is needed to measure the effect of an intervention.
 
-- 498 real Search Console rows
-- page-level SEO metrics
-- impressions
-- clicks
-- CTR
-- average position
+## Local development
 
----
+This repository contains the pipeline code. Bring your own synthetic input for a local run. A previous development import included 498 Search Console rows. That figure describes the input size only.
 
-# Tech Stack
-
-- Python
-- PostgreSQL
-- SQL
-- Docker
-- Docker Compose
-- scikit-learn
-- pandas
-- SHAP
-- Git
-- PowerShell
-
----
-
-# Architecture Overview
-
-```text
-Google Search Console API
-            ↓
-     Raw SEO Data
-            ↓
- PostgreSQL Storage
-            ↓
-      SQL Views
-            ↓
-  Feature Engineering
-            ↓
-    Decision Engine
-            ↓
-      actions_log
-            ↓
- ML Training Dataset
-            ↓
-    Model Training
-            ↓
-    Explainability
-            ↓
-  Outcome Evaluation
-            ↓
-     KPI Reporting
-````
-
----
-
-# Main Components
-
-## Data Layer
-
-The data layer imports SEO performance data into PostgreSQL and creates structured SQL views for analytics and downstream processing.
-
-Main files:
-
-* `sql/01-create-table.sql`
-* `sql/02-import-csv.sql`
-* `sql/03-create-views.sql`
-* `sql/04-indexes.sql`
-
----
-
-## Decision Engine
-
-The decision engine analyzes SEO metrics such as impressions, CTR and average position to generate prioritized optimization opportunities.
-
-Main files:
-
-* `sql/07-decision-opportunities.sql`
-* `sql/07b-generate-training-actions-v2.sql`
-* `sql/09-create-actions-log.sql`
-
-The system uses `row_hash` and conflict handling logic to maintain idempotent action logging and avoid duplicate actions during repeated pipeline executions.
-
----
-
-## Machine Learning Pipeline
-
-The ML pipeline creates training datasets, trains machine learning models and stores prediction artifacts.
-
-Main files:
-
-* `sql/10-ml-training-dataset.sql`
-* `sql/11-feature-engineering.sql`
-* `ml/train-model.py`
-
-Generated artifacts include:
-
-* trained model
-* evaluation metrics
-* prediction samples
-
----
-
-## Explainability Layer
-
-The explainability layer uses SHAP-based outputs to improve transparency and interpretability of model predictions.
-
-Main files:
-
-* `sql/08-explainability.sql`
-* `ml/explain-model.py`
-
----
-
-## Evaluation and KPI Layer
-
-The evaluation layer tracks generated actions, outcomes and KPI-based reporting views.
-
-Main files:
-
-* `sql/12-evaluation.sql`
-* `sql/13-create-action-outcomes.sql`
-* `sql/14-evaluate-decisions.sql`
-* `sql/15-kpi-daily.sql`
-
-Current development note:
-
-`action_outcomes` is currently not populated with production outcome data. Therefore, `v_kpi_daily` currently returns zero rows. This is expected at the current development stage.
-
----
-
-## Automation Layer
-
-The project includes automation scripts for running and validating the pipeline.
-
-Main files:
-
-* `ops/run_daily.ps1`
-* `ops/check_system.ps1`
-
----
-
-# Current Status
-
-## Completed
-
-* Dockerized PostgreSQL and ML services
-* SQL data pipeline
-* Real Google Search Console API integration
-* Decision engine
-* Idempotent action logging
-* ML-ready dataset generation
-* Model training pipeline
-* SHAP explainability outputs
-* KPI and evaluation layer
-* Automated daily workflow scripts
-* Git-based project structure
-
----
-
-## In Progress
-
-* Outcome learning loop
-* FastAPI backend layer
-* Dashboard and reporting interface
-* VPS deployment and scheduling
-* SaaS-oriented architecture expansion
-
----
-
-# How to Run
-
-## Start Docker services
+1. Use Docker Compose and PowerShell from the repository root. Start with a fresh, disposable development database. The [bootstrap script](sql/run-bootstrap.sql) calls a [table setup script](sql/01-create-table.sql) that drops the existing performance table.
+2. Prepare `data/synthetic_gsc.csv` using `date,query,page,clicks,impressions,ctr,position` as the header and column order. Include multiple dates per page, enough history for the feature and label windows, and examples of both target classes in training.
+3. Review the [Compose configuration](docker-compose.yaml) and [CSV import](sql/02-import-csv.sql) before starting. Keep private exports and credentials out of version control.
 
 ```powershell
 docker compose up -d
-```
-
-## Run the daily workflow
-
-```powershell
+docker compose exec db psql -U seo -d seodb -f /sql/run-bootstrap.sql
 .\ops\run_daily.ps1
 ```
 
-## Run system health check
+The [daily script](ops/run_daily.ps1) runs SQL, training, explanations and action generation. Inspect each stage’s output. Look for `data/decisions/seo_actions_summary.csv` and `data/decisions/seo_actions_details.jsonl`.
 
-```powershell
-.\ops\check_system.ps1
-```
+The [health check](ops/check_system.ps1) also queries `action_outcomes` and `v_kpi_daily`. For a fresh database, initialize the [outcome table](sql/13-create-action-outcomes.sql) and then the [KPI view](sql/15-kpi-daily.sql) before running that check. See the [runbook](RUNBOOK.md) for individual commands. Row counts depend on the input and which evaluation tables have been initialized.
 
----
+## Next steps
 
-# Example Health Check Output
+The prototype has no verified production traffic gains to report. My next priorities are to make the workflow easier to reproduce and the predictions easier to evaluate.
 
-Expected current development output:
-
-```text
-actions: 22
-outcomes: 0
-v_kpi_daily: 0 rows
-```
-
-This indicates that the decision engine and automation pipeline are functioning correctly, while outcome learning is still under development.
+- Add a reproducible synthetic fixture and a smoke test for a clean checkout.
+- Check for gaps in page histories and keep the label window clear of the test period.
+- Record which recommendations were implemented and compare outcomes against a baseline before reporting any traffic impact.
 
 ---
 
-# Why This Project Matters
-
-This project demonstrates practical engineering skills relevant to:
-
-* Junior AI Engineer
-* AI Automation Engineer
-* Technical SEO Engineer
-* Junior Data Engineer
-* Analytics Engineer
-
-Core demonstrated skills include:
-
-* data pipelines
-* SQL engineering
-* automation workflows
-* machine learning pipelines
-* explainability
-* KPI evaluation
-* Docker-based development
-* production-oriented engineering
-
----
-
-# Author
-
-## Roghayeh Hosseini
-
-Junior AI Engineer | AI Automation | SEO Decision Systems
-
-GitHub:
-[https://github.com/roghayehhosseini910-ai/seo-growth-system](https://github.com/roghayehhosseini910-ai/seo-growth-system)
-
-LinkedIn:
-[https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9](https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9)
-
-```
+**[Roghayeh Hosseini](https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9/)** · SEO specialist building tools for search analysis and decision support.
