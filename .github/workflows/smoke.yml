@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -62,7 +62,9 @@ jobs:
         run: |
           docker run --rm -i -v "$PWD/ml:/app/ml:ro" -v "$RUNNER_TEMP/fixture:/data" \
             python:3.11-slim sh -es <<'SHELL'
-          pip install -q --disable-pip-version-check --only-binary=:all: numpy pandas joblib scikit-learn shap
+          python -m venv /tmp/gp-env
+          export PATH="/tmp/gp-env/bin:$PATH"
+          python -m pip install -q --disable-pip-version-check --only-binary=:all: numpy pandas joblib scikit-learn shap
           python /app/ml/train-model.py
           python /app/ml/explain-model.py
           python /app/ml/decision-engine.py
