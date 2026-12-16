@@ -6,11 +6,32 @@
 
 The prototype takes two approaches. A SQL rule flags high-visibility pages for review. A separate model estimates whether a page’s click-through rate (CTR) will rise. Both produce leads for an SEO specialist to investigate.
 
-[Review a decision](#a-page-worth-reviewing) · [Explore the code](#inside-the-pipeline) · [Set up locally](#local-development) · [Connect on LinkedIn](https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9/)
+[Run the demo](#try-the-demo) · [Review a decision](#a-page-worth-reviewing) · [Explore the code](#inside-the-pipeline) · [Set up locally](#local-development) · [Connect on LinkedIn](https://www.linkedin.com/in/roghayeh-hosseini-30b33b2a9/)
+
+## Try the demo
+
+![GrowPilot AI query mix example. The broad query grows from 20% to 80% of impressions. Page CTR falls from 4.2% to 1.8% with both query CTRs unchanged.](query-mix.png)
+
+**Would you rewrite the title?** On this synthetic guide, the specific query still earns 5% CTR and the broad one still earns 1%. The broad query now accounts for four times its original share of impressions. Before editing the page, I would check whether those new impressions match the audience we want to reach.
+
+Run the [standalone example](demo.py) from a checkout with Python 3.10+ and the standard library. It generates 320 synthetic rows in memory and reproduces the page rule without a database or Google account.
+
+```sh
+python demo.py
+python -m unittest discover -s tests -v
+```
+
+| Page | Impressions | Mean daily CTR | Review score |
+| --- | ---: | ---: | ---: |
+| `/collections/trail-shoes` | 80,000 | 2.0% | 78,400 |
+| `/guides/trail-shoes` | 80,000 | 3.0% | 77,600 |
+| `/guides/sizing` | 60,000 | 2.0% | Excluded at cutoff |
+
+The collection ranks first. The guide illustrates why a change in CTR deserves investigation before a rewrite. [See the checks and expected results](tests/README.md).
 
 ## A page worth reviewing
 
-Imagine a category page with **80,000 impressions** and a **2% mean daily CTR** over the available dates. These numbers are illustrative.
+Here is how the collection in the demo earns its score.
 
 | Step | What happens |
 | --- | --- |
@@ -33,20 +54,21 @@ The rule uses the unweighted mean of daily CTR values. A quiet day counts as muc
 
 ### What the model predicts
 
-The default target, `label_ctr_uplift_14d`, checks whether future CTR is at least **1.05 times** the current CTR. For example, 2.00% to 2.10% meets the threshold. SQL looks 14 observations ahead for each page. That corresponds to 14 calendar days only with complete daily coverage.
+For a positive starting CTR, the default target, `label_ctr_uplift_14d`, checks whether future CTR is at least **1.05 times** the current CTR. For example, 2.00% to 2.10% meets the threshold. SQL looks 14 observations ahead for each page. That corresponds to 14 calendar days only with complete daily coverage.
 
 A high probability means the model expects CTR to rise. It cannot tell us how much a proposed edit would contribute. SHAP explains the prediction, and a separate evaluation is needed to measure the effect of an intervention.
 
 ## Local development
 
-This repository contains the pipeline code. Bring your own synthetic input for a local run. A previous development import included 498 Search Console rows. That figure describes the input size only.
+For a fresh local run, use `python demo.py --csv data/synthetic_gsc.csv`. The command refuses to overwrite an existing file. The full pipeline requires additional setup.
 
 1. Use Docker Compose and PowerShell from the repository root. Start with a fresh, disposable development database. The [bootstrap script](sql/run-bootstrap.sql) calls a [table setup script](sql/01-create-table.sql) that drops the existing performance table.
-2. Prepare `data/synthetic_gsc.csv` using `date,query,page,clicks,impressions,ctr,position` as the header and column order. Include multiple dates per page, enough history for the feature and label windows, and examples of both target classes in training.
+2. If you prefer your own synthetic data, prepare `data/synthetic_gsc.csv` using `date,query,page,clicks,impressions,ctr,position` as the header and column order. Include multiple dates per page, enough history for the feature and label windows, and examples of both target classes in training.
 3. Review the [Compose configuration](docker-compose.yaml) and [CSV import](sql/02-import-csv.sql) before starting. Keep private exports and credentials out of version control.
 
 ```powershell
 docker compose up -d
+# Wait for PostgreSQL to accept connections before running bootstrap.
 docker compose exec db psql -U seo -d seodb -f /sql/run-bootstrap.sql
 .\ops\run_daily.ps1
 ```
@@ -59,7 +81,7 @@ The [health check](ops/check_system.ps1) also queries `action_outcomes` and `v_k
 
 The prototype has no verified production traffic gains to report. My next priorities are to make the workflow easier to reproduce and the predictions easier to evaluate.
 
-- Add a reproducible synthetic fixture and a smoke test for a clean checkout.
+- Test additional scenarios with missing dates and uneven daily impressions.
 - Check for gaps in page histories and keep the label window clear of the test period.
 - Record which recommendations were implemented and compare outcomes against a baseline before reporting any traffic impact.
 
