@@ -1,103 +1,35 @@
--- ============================================================
--- 10-ml-training-dataset.sql (FINAL)
--- Supervised dataset for CTR uplift prediction (Outcome-based)
--- Features: v_gsc_page_features (NO future leakage)
--- Labels: LEAD from v_gsc_page_daily (future outcome)
--- Output CSV: /data/ml_training.csv
--- ============================================================
+-- Inputs shared by retrospective evaluation and current scoring.
+-- Seven complete days plus an exact lag. Relative uplift requires positive CTR.
+CREATE OR REPLACE VIEW v_ml_inputs AS
+SELECT page, date, clicks, impressions, ctr, avg_position,
+       ctr_7d_ago, pos_7d_ago, impr_7d_ago, clicks_7d_ago,
+       ctr - ctr_7d_ago AS ctr_delta_7d,
+       pos_7d_ago - avg_position AS pos_improve_7d,
+       impressions - impr_7d_ago AS impr_delta_7d,
+       clicks - clicks_7d_ago AS clicks_delta_7d,
+       ctr_ma_7d, pos_ma_7d, impr_ma_7d, clicks_ma_7d,
+       ctr_vol_7d, pos_vol_7d
+FROM v_gsc_page_features
+WHERE page IS NOT NULL AND observed_days = 7 AND position_days = 7
+  AND ctr_7d_ago IS NOT NULL AND pos_7d_ago IS NOT NULL
+  AND clicks_7d_ago IS NOT NULL AND impr_7d_ago > 0
+  AND impressions > 0 AND ctr > 0;
 
-DROP VIEW IF EXISTS v_ml_training_dataset;
+-- Append label_date to the existing export so the training boundary is auditable.
+CREATE OR REPLACE VIEW v_ml_training_dataset AS
+SELECT i.*, y.ctr::numeric AS ctr_t_plus_14,
+       y.avg_position::numeric AS pos_t_plus_14,
+       (y.ctr >= i.ctr * 1.05)::int AS label_ctr_uplift_14d,
+       (y.avg_position <= i.avg_position - 1.0)::int AS label_pos_uplift_14d,
+       y.date AS label_date
+FROM v_ml_inputs i
+JOIN v_gsc_page_daily y ON y.page = i.page AND y.date = i.date + 14
+WHERE y.ctr IS NOT NULL AND y.avg_position IS NOT NULL;
 
-CREATE VIEW v_ml_training_dataset AS
-WITH feat AS (
-  SELECT
-    date,
-    page,
-    clicks,
-    impressions,
-    ctr,
-    avg_position,
+-- Never fall back to an older date just because the newest one is incomplete.
+CREATE OR REPLACE VIEW v_ml_current AS
+SELECT * FROM v_ml_inputs
+WHERE date = (SELECT MAX(date) FROM v_gsc_page_daily);
 
-    ctr_7d_ago,
-    pos_7d_ago,
-    impr_7d_ago,
-    clicks_7d_ago,
-
-    ctr_ma_7d,
-    pos_ma_7d,
-    impr_ma_7d,
-    clicks_ma_7d,
-
-    ctr_vol_7d,
-    pos_vol_7d
-  FROM v_gsc_page_features
-),
-
-future AS (
-  SELECT
-    page,
-    date::date AS date,
-    LEAD(ctr::numeric, 14)          OVER (PARTITION BY page ORDER BY date) AS ctr_t_plus_14,
-    LEAD(avg_position::numeric, 14) OVER (PARTITION BY page ORDER BY date) AS pos_t_plus_14
-  FROM v_gsc_page_daily
-),
-
-joined AS (
-  SELECT
-    f.*,
-    fu.ctr_t_plus_14,
-    fu.pos_t_plus_14,
-
-    -- engineered deltas (all from past/current)
-    (f.ctr - f.ctr_7d_ago) AS ctr_delta_7d,
-    (f.pos_7d_ago - f.avg_position) AS pos_improve_7d,
-    (f.impressions - f.impr_7d_ago) AS impr_delta_7d,
-    (f.clicks - f.clicks_7d_ago) AS clicks_delta_7d
-
-  FROM feat f
-  JOIN future fu
-    ON fu.page = f.page AND fu.date = f.date
-)
-
-SELECT
-  -- keys
-  page, date,
-
-  -- snapshot
-  clicks, impressions, ctr, avg_position,
-
-  -- features
-  ctr_7d_ago, pos_7d_ago, impr_7d_ago, clicks_7d_ago,
-  ctr_delta_7d, pos_improve_7d, impr_delta_7d, clicks_delta_7d,
-  ctr_ma_7d, pos_ma_7d, impr_ma_7d, clicks_ma_7d,
-  ctr_vol_7d, pos_vol_7d,
-
-  -- future for inspection
-  ctr_t_plus_14, pos_t_plus_14,
-
-  -- LABELS
-  CASE
-    WHEN ctr_t_plus_14 IS NULL THEN NULL
-    WHEN ctr IS NULL OR ctr = 0 THEN 0
-    WHEN ctr_t_plus_14 >= ctr * 1.05 THEN 1
-    ELSE 0
-  END AS label_ctr_uplift_14d,
-
- CASE
-    WHEN pos_t_plus_14 IS NULL THEN NULL
-    WHEN pos_t_plus_14 <= avg_position - 1.0 THEN 1
-    ELSE 0
- END AS label_pos_uplift_14d
-
-FROM joined
-WHERE
-    joined.ctr_7d_ago IS NOT NULL
-    AND joined.pos_7d_ago IS NOT NULL
-    AND joined.impr_7d_ago IS NOT NULL
-    AND joined.clicks_7d_ago IS NOT NULL
-    AND joined.ctr_t_plus_14 IS NOT NULL
-    AND joined.pos_t_plus_14 IS NOT NULL
-    AND joined.impressions > 0;
-
-
-\copy (SELECT * FROM v_ml_training_dataset ORDER BY page, date) TO '/data/ml_training.csv' CSV HEADER;
+\copy (SELECT * FROM v_ml_training_dataset ORDER BY page, date) TO '/data/ml_training.csv' CSV HEADER
+\copy (SELECT * FROM v_ml_current ORDER BY page) TO '/data/ml_current.csv' CSV HEADER
