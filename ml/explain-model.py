@@ -1,91 +1,67 @@
+"""Explain every eligible page on the current date using a training-only baseline."""
+
 import os
-import json
+from pathlib import Path
+
 import joblib
 import numpy as np
 import pandas as pd
 import shap
+from scipy import sparse
+from scipy.special import expit
 
-ART_DIR = "/data/artifacts"
-MODEL_PATH = os.path.join(ART_DIR, "logistic_model.joblib")
-DATA_PATH = "/data/ml_training.csv"
+from validation import FEATURES, day, read_panel
 
-OUT_IMPORTANCE = os.path.join(ART_DIR, "shap_feature_importance.csv")
-OUT_SAMPLE = os.path.join(ART_DIR, "shap_predictions_sample.csv")
 
-os.makedirs(ART_DIR, exist_ok=True)
+def dense(matrix):
+    return matrix.toarray() if sparse.issparse(matrix) else np.asarray(matrix)
 
-# 1) Load trained pipeline
-pipeline = joblib.load(MODEL_PATH)
 
-# IMPORTANT: your pipeline steps are 'preprocess' and 'model'
-preprocess = pipeline.named_steps["preprocess"]
-model = pipeline.named_steps["model"]
+def explain(model, snapshot, batch_size=128):
+    if day(snapshot.date.iloc[0]) != model.gp_as_of_:
+        raise ValueError("Model and snapshot dates differ. Retrain before scoring.")
+    prep, clf = model.steps[0][1], model.steps[1][1]
+    reference = prep.transform(model.gp_background_)
+    # Linear SHAP under feature independence needs only the reference mean.
+    center = np.asarray(reference.mean(axis=0)).reshape(1, -1)
+    explainer = shap.LinearExplainer(clf, center)
+    names = list(prep.get_feature_names_out())
+    # Group page indicators so the explanation table stays small as pages grow.
+    n_page = len(prep.named_transformers_["cat"].categories_[0])
+    columns = ["cat__page", *names[n_page:]]
+    frames = []
+    for left in range(0, len(snapshot), batch_size):
+        batch = snapshot.iloc[left:left + batch_size]
+        x = dense(prep.transform(batch[FEATURES]))
+        result = explainer(x)
+        values = np.column_stack((result.values[:, :n_page].sum(axis=1),
+                                  result.values[:, n_page:]))
+        prob = clf.predict_proba(x)[:, 1]
+        recovered = expit(np.asarray(result.base_values).reshape(-1) + values.sum(axis=1))
+        np.testing.assert_allclose(recovered, prob, atol=1e-8, rtol=1e-7)
+        frame = batch[["page", "date"]].reset_index(drop=True).copy()
+        frame["prediction_proba"] = prob
+        frame["target"] = model.gp_target_
+        frame["base_log_odds"] = np.asarray(result.base_values).reshape(-1)
+        for i, feature in enumerate(columns):
+            frame["shap__" + feature] = values[:, i]
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
 
-# 2) Load data
-df = pd.read_csv(DATA_PATH)
 
-# Same features you trained on (keep consistent with train-model.py)
-FEATURE_COLS = [
-    "clicks", "impressions", "ctr", "avg_position",
-    "ctr_7d_ago", "pos_7d_ago", "impr_7d_ago", "clicks_7d_ago",
-    "ctr_delta_7d", "pos_improve_7d", "impr_delta_7d", "clicks_delta_7d",
-    "ctr_ma_7d", "pos_ma_7d", "impr_ma_7d", "clicks_ma_7d",
-    "ctr_vol_7d", "pos_vol_7d",
-]
+def main():
+    source = Path(os.getenv("DATA_PATH", "/data/ml_training.csv"))
+    root = Path(os.getenv("ARTIFACTS_DIR", source.parent / "artifacts"))
+    current = read_panel(os.getenv("CURRENT_PATH", source.with_name("ml_current.csv")))
+    model = joblib.load(root / "logistic_model.joblib")
+    out = explain(model, current)
+    importance = out.filter(regex="^shap__").abs().mean().sort_values(ascending=False)
+    importance.index = importance.index.str.removeprefix("shap__")
+    importance.rename_axis("feature").to_csv(root / "shap_feature_importance.csv",
+                                            header=["mean_abs_shap"])
+    out.to_csv(root / "shap_predictions_sample.csv", index=False)
+    print(f"Verified SHAP additivity for {len(out)} current pages on {model.gp_as_of_}")
 
-X = df[["page"] + FEATURE_COLS].copy()
 
-# 3) Transform features using the SAME preprocess used in training
-X_trans = preprocess.transform(X)
-
-# get feature names after preprocessing (OHE expands 'page')
-try:
-    feature_names = preprocess.get_feature_names_out()
-except Exception:
-    # fallback (older sklearn)
-    feature_names = np.array([f"f_{i}" for i in range(X_trans.shape[1])])
-
-# 4) Build SHAP explainer for the linear model (fast + correct)
-# Use a small background set for efficiency
-bg_size = min(300, X_trans.shape[0])
-background = X_trans[:bg_size]
-
-explainer = shap.Explainer(model, background)
-
-# Explain a sample (so it runs fast)
-sample_size = min(500, X_trans.shape[0])
-X_sample = X_trans[:sample_size]
-
-explanation = explainer(X_sample)
-
-# For binary classification, explanation.values is usually (n, features)
-shap_vals = explanation.values
-
-# 5) Feature importance (mean absolute SHAP)
-importance = pd.DataFrame({
-    "feature": feature_names,
-    "mean_abs_shap": np.mean(np.abs(shap_vals), axis=0),
-}).sort_values("mean_abs_shap", ascending=False)
-
-importance.to_csv(OUT_IMPORTANCE, index=False)
-
-# 6) Per-row output sample (prediction + top signals)
-# Probability for class 1
-proba = pipeline.predict_proba(X.iloc[:sample_size])[:, 1]
-
-out = df.loc[:sample_size-1, ["page", "date"]].copy()
-out["prediction_proba"] = proba
-
-# add top 20 feature contributions for debugging
-top_k = min(20, shap_vals.shape[1])
-top_features = importance["feature"].head(top_k).tolist()
-top_idx = [int(np.where(feature_names == f)[0][0]) for f in top_features]
-
-for f, idx in zip(top_features, top_idx):
-    out[f"shap__{f}"] = shap_vals[:, idx]
-
-out.to_csv(OUT_SAMPLE, index=False)
-
-print("✅ SHAP explainability finished.")
-print("Saved:", OUT_IMPORTANCE)
-print("Saved:", OUT_SAMPLE)
+if __name__ == "__main__":
+    main()

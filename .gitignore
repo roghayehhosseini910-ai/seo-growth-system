@@ -37,6 +37,7 @@ data/gsc_real.csv
 data/daily_report.csv
 data/top_queries.csv
 data/ml_training.csv
+data/ml_current.csv
 data/synthetic_gsc.csv
 
 # Temporary exports

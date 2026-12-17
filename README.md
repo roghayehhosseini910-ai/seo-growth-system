@@ -48,15 +48,21 @@ The rule uses the unweighted mean of daily CTR values. A quiet day counts as muc
 | Prepare data | [PostgreSQL views](sql/03-create-views.sql) aggregate clicks, impressions, CTR and position by day, query and page. |
 | Record candidates | The [action log](sql/09-create-actions-log.sql) stores the page, reason, score and suggested changes. The page rule skips duplicate hashes on repeated runs. |
 | Build a training set | [Features](sql/11-feature-engineering.sql) and [labels](sql/10-ml-training-dataset.sql) feed the training CSV. |
-| Fit a baseline | [Logistic regression](ml/train-model.py) uses a date-based train/test split. |
+| Fit a baseline | [Logistic regression](ml/train-model.py) uses expanding time windows. Each fit excludes outcomes unavailable before the first forecast date. |
 | Explain predictions | [SHAP](ml/explain-model.py) highlights features behind a prediction. The [decision script](ml/decision-engine.py) maps signals to review suggestions and writes CSV and JSONL files. |
 | Track outcomes | [Outcome records](sql/13-create-action-outcomes.sql) feed a [daily KPI view](sql/15-kpi-daily.sql) when evaluation data is available. |
 
 ### What the model predicts
 
-For a positive starting CTR, the default target, `label_ctr_uplift_14d`, checks whether future CTR is at least **1.05 times** the current CTR. For example, 2.00% to 2.10% meets the threshold. SQL looks 14 observations ahead for each page. That corresponds to 14 calendar days only with complete daily coverage.
+For a positive starting CTR, the default target, `label_ctr_uplift_14d`, checks whether future CTR is at least **1.05 times** the current CTR. For example, 2.00% to 2.10% meets the threshold. The target date is exactly 14 calendar days later. A missing target day leaves that example out of training. Pages with a zero starting CTR are excluded because relative growth is undefined.
 
-A high probability means the model expects CTR to rise. It cannot tell us how much a proposed edit would contribute. SHAP explains the prediction, and a separate evaluation is needed to measure the effect of an intervention.
+A high score indicates a stronger forecast of the defined event. It cannot tell us how much a proposed edit would contribute. SHAP explains the prediction, and a separate evaluation is needed to measure the effect of an intervention.
+
+### How forecasts are checked
+
+The [validation guide](ml/README.md) traces the synthetic example through three forward tests. Each period is compared with a baseline that uses the positive rate in the available training history. Inspect each period separately. The demo has 177 labeled rows, 87 out-of-time predictions and 3 current pages. These counts describe the fixture, not a live site.
+
+A separate fit uses the mature history available before the latest snapshot. SHAP explains every eligible current page using a training-only reference. The CSV and JSONL rank the same pages in HIGH, MED, LOW order. Check that the source date is complete before using the suggestions.
 
 ## Local development
 
@@ -73,7 +79,7 @@ docker compose exec db psql -U seo -d seodb -f /sql/run-bootstrap.sql
 .\ops\run_daily.ps1
 ```
 
-The [daily script](ops/run_daily.ps1) runs SQL, training, explanations and action generation. Inspect each stage’s output. Look for `data/decisions/seo_actions_summary.csv` and `data/decisions/seo_actions_details.jsonl`.
+Regenerate both CSV exports and retrain when upgrading from the previous single-export pipeline. The [daily script](ops/run_daily.ps1) runs SQL, training, explanations and action generation. Inspect each stage’s output. Look for `data/decisions/seo_actions_summary.csv` and `data/decisions/seo_actions_details.jsonl`.
 
 The [health check](ops/check_system.ps1) also queries `action_outcomes` and `v_kpi_daily`. For a fresh database, initialize the [outcome table](sql/13-create-action-outcomes.sql) and then the [KPI view](sql/15-kpi-daily.sql) before running that check. See the [runbook](RUNBOOK.md) for individual commands. Row counts depend on the input and which evaluation tables have been initialized.
 
@@ -82,7 +88,7 @@ The [health check](ops/check_system.ps1) also queries `action_outcomes` and `v_k
 The prototype has no verified production traffic gains to report. My next priorities are to make the workflow easier to reproduce and the predictions easier to evaluate.
 
 - Test additional scenarios with missing dates and uneven daily impressions.
-- Check for gaps in page histories and keep the label window clear of the test period.
+- Validate calibration and score thresholds across properties, query types and seasons.
 - Record which recommendations were implemented and compare outcomes against a baseline before reporting any traffic impact.
 
 ---
