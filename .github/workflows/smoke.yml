@@ -3,12 +3,13 @@ name: GrowPilot smoke test
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'model-validation-*']
     paths:
       - demo.py
       - tests/**
       - sql/**
       - ml/**
+      - ops/run_daily.ps1
       - .github/workflows/smoke.yml
 
 permissions:
@@ -22,6 +23,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check PowerShell failure handling with a simulated Docker command
+        shell: pwsh
+        run: |
+          function docker {
+              $global:LASTEXITCODE = 0
+              if ($args -contains '/app/ml/train-model.py') { $global:LASTEXITCODE = 17 }
+              if ($args -contains '/app/ml/explain-model.py') { throw 'Stale model was reused' }
+          }
+          try {
+              & ./ops/run_daily.ps1
+              throw 'Training failure was ignored'
+          } catch {
+              if ($_.Exception.Message -notlike '*exit code 17*') { throw }
+              Write-Host 'The pipeline stopped after the simulated training failure.'
+              $global:LASTEXITCODE = 0
+          }
 
       - name: Check the demo and prepare synthetic data
         run: |
@@ -47,6 +65,8 @@ jobs:
           db -f /sql/15-kpi-daily.sql
           test "$(db -Atc 'SELECT count(*) FROM v_gsc_page_daily')" = 240
           test "$(db -Atc 'SELECT count(*) FROM v_ml_training_dataset')" = 177
+          db -f /sql/test-calendar.sql
+          test "$(db -Atc 'SELECT count(*) FROM v_ml_current')" = 3
           check_scores() {
             local result
             result=$(db -Atc "SELECT page, priority_score::int FROM actions_log
@@ -68,6 +88,7 @@ jobs:
           python /app/ml/train-model.py
           python /app/ml/explain-model.py
           python /app/ml/decision-engine.py
+          GP_INTEGRATION=1 python -m unittest discover -s /app/ml -v
           python - <<'PY'
           import csv
           import json
@@ -77,10 +98,12 @@ jobs:
           with (root / "seo_actions_summary.csv").open() as stream:
               rows = list(csv.DictReader(stream))
           records = [json.loads(line) for line in (root / "seo_actions_details.jsonl").read_text().splitlines()]
-          assert len(rows) == len(records) == 177
+          assert len(rows) == len(records) == 3
           assert all(0 <= r["prediction_proba"] <= 1 for r in records)
           assert any(r["top_signals"] for r in records)
           assert {(r["page"], r["date"]) for r in rows} == {(r["page"], r["date"]) for r in records}
-          print("Verified 177 synthetic decisions and their explanations.")
+          assert [r["page"] for r in rows] == [r["page"] for r in records]
+          assert all(r["date"] == "2025-03-21" for r in records)
+          print("Verified 87 held-out predictions and 3 current synthetic decisions.")
           PY
           SHELL
