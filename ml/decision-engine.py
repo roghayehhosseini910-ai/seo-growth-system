@@ -1,154 +1,78 @@
-import os
+"""Rank model scores for review. A forecast is not an intervention effect."""
+
 import json
+import os
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
 
-ART_DIR = "/data/artifacts"
-DEC_DIR = "/data/decisions"
-
-IN_FILE = os.path.join(ART_DIR, "shap_predictions_sample.csv")
-OUT_SUMMARY = os.path.join(DEC_DIR, "seo_actions_summary.csv")
-OUT_DETAILS = os.path.join(DEC_DIR, "seo_actions_details.jsonl")
-
-os.makedirs(DEC_DIR, exist_ok=True)
-
-# --------------------------------------------------
-# Load SHAP-based predictions
-# --------------------------------------------------
-df = pd.read_csv(IN_FILE)
-
-required = {"page", "date", "prediction_proba"}
-missing = required - set(df.columns)
-if missing:
-    raise ValueError(f"Missing required columns: {missing}")
-
-shap_cols = [c for c in df.columns if c.startswith("shap__")]
-
-# --------------------------------------------------
-# Finglish action mapping (STANDARDIZED)
-# --------------------------------------------------
-def feature_to_actions(feature: str):
-    f = feature.lower()
-    actions = []
-
-    if "ctr" in f:
-        actions += [
-            "Improve title with clear benefit and number",
-            "Rewrite meta description with stronger CTA",
-            "Add relevant schema to enhance SERP appearance",
-        ]
-
-    if "pos_" in f or "position" in f:
-        actions += [
-            "Add internal links from strong related pages",
-            "Improve top section to better match search intent",
-            "Check keyword cannibalization",
-        ]
-
-    if "impr" in f:
-        actions += [
-            "Expand content with PAA-based subtopics",
-            "Improve internal linking for better discovery",
-            "Check indexability and coverage issues",
-        ]
-
-    if "click" in f:
-        actions += [
-            "Optimize snippet to increase engagement",
-            "Add contextual internal links inside content",
-        ]
-
-    if "vol" in f:
-        actions += [
-            "Stabilize content to reduce volatility",
-            "Review competitors and recent SERP changes",
-        ]
-
-    if "delta" in f or "ma_" in f or "ago" in f:
-        actions += [
-            "If trend is negative, refresh content and intent alignment",
-            "If trend is positive, reinforce page with internal links",
-        ]
-
-    if not actions:
-        actions = ["Manual SEO review of title, content, and internal links"]
-
-    # deduplicate
-    return list(dict.fromkeys(actions))
+ORDER = {"HIGH": 0, "MED": 1, "LOW": 2}
 
 
-# --------------------------------------------------
-# Extract top positive SHAP signals
-# --------------------------------------------------
-def extract_top_signals(row, k=3):
-    items = []
-    for c in shap_cols:
-        val = row[c]
-        if pd.notna(val) and val > 0:
-            items.append((c.replace("shap__", ""), float(val)))
-    items.sort(key=lambda x: x[1], reverse=True)
-    return items[:k]
+def priority(score):
+    if not 0 <= score <= 1:
+        raise ValueError("Expected a finite score between 0 and 1")
+    return "HIGH" if score >= 0.75 else "MED" if score >= 0.55 else "LOW"
 
 
-# --------------------------------------------------
-# Build outputs
-# --------------------------------------------------
-summary_rows = []
-details_rows = []
-
-for _, r in df.iterrows():
-    proba = float(r["prediction_proba"])
-    priority = "HIGH" if proba >= 0.75 else ("MED" if proba >= 0.55 else "LOW")
-
-    top_signals = extract_top_signals(r, k=3)
-
-    action_pool = []
-    for feat, _ in top_signals:
-        action_pool += feature_to_actions(feat)
-
-    actions = list(dict.fromkeys(action_pool))[:3]
-
-    # ---- Summary row (flat & clean)
-    summary_rows.append({
-        "page": r["page"],
-        "date": r["date"],
-        "prediction_proba": round(proba, 4),
-        "priority": priority,
-        "action_1": actions[0] if len(actions) > 0 else None,
-        "action_2": actions[1] if len(actions) > 1 else None,
-        "action_3": actions[2] if len(actions) > 2 else None,
-        "signal_1_feature": top_signals[0][0] if len(top_signals) > 0 else None,
-        "signal_1_shap": round(top_signals[0][1], 4) if len(top_signals) > 0 else None,
-        "signal_2_feature": top_signals[1][0] if len(top_signals) > 1 else None,
-        "signal_2_shap": round(top_signals[1][1], 4) if len(top_signals) > 1 else None,
-        "signal_3_feature": top_signals[2][0] if len(top_signals) > 2 else None,
-        "signal_3_shap": round(top_signals[2][1], 4) if len(top_signals) > 2 else None,
-    })
-
-    # ---- Details row (JSONL)
-    details_rows.append({
-        "page": r["page"],
-        "date": r["date"],
-        "prediction_proba": proba,
-        "priority": priority,
-        "recommended_actions": actions,
-        "top_signals": [
-            {"feature": f, "shap": v} for f, v in top_signals
-        ]
-    })
+def review(feature):
+    if "ctr" in feature:
+        return "Compare CTR within stable query, position and device segments."
+    if "position" in feature or "pos_" in feature:
+        return "Check ranking changes by query and competing URLs."
+    if "impr" in feature:
+        return "Check query mix, search demand and indexing coverage."
+    if "click" in feature:
+        return "Separate changes in impressions from changes in CTR."
+    return "Inspect the page baseline and search intent before suggesting an edit."
 
 
-# --------------------------------------------------
-# Save outputs
-# --------------------------------------------------
-pd.DataFrame(summary_rows).sort_values(
-    ["priority", "prediction_proba"], ascending=[True, False]
-).to_csv(OUT_SUMMARY, index=False)
+def rank(df):
+    cols = sorted(c for c in df if c.startswith("shap__"))
+    if df.empty or not cols or not np.isfinite(df[cols].to_numpy(dtype=float)).all():
+        raise ValueError("Missing or non-finite SHAP values")
+    if df.duplicated(["page", "date"]).any() or df.date.nunique() != 1:
+        raise ValueError("Expected one snapshot and one row per page")
+    records = []
+    for row in df.to_dict("records"):
+        score = float(row["prediction_proba"])
+        strongest = sorted(cols, key=lambda c: -abs(row[c]))[:3]
+        signals = [{"feature": c.removeprefix("shap__"), "shap": float(row[c])}
+                   for c in strongest if row[c] != 0]
+        actions = list(dict.fromkeys(review(s["feature"]) for s in signals))
+        records.append(dict(page=row["page"], date=row["date"], target=row["target"],
+                            prediction_proba=score, priority=priority(score),
+                            recommended_actions=actions or [review("")], top_signals=signals))
+    return sorted(records, key=lambda r: (ORDER[r["priority"]], -r["prediction_proba"],
+                                          r["page"]))
 
-with open(OUT_DETAILS, "w", encoding="utf-8") as f:
-    for row in details_rows:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-print("✅ Decision Engine finished.")
-print("Saved:")
-print(OUT_SUMMARY)
-print(OUT_DETAILS)
+def flatten(record):
+    flat = {k: record[k] for k in ("page", "date", "prediction_proba", "priority")}
+    for i in range(3):
+        actions = record["recommended_actions"]
+        flat[f"action_{i+1}"] = actions[i] if i < len(actions) else None
+    for i in range(3):
+        signals = record["top_signals"]
+        signal = signals[i] if i < len(signals) else {}
+        flat[f"signal_{i+1}_feature"] = signal.get("feature")
+        flat[f"signal_{i+1}_shap"] = signal.get("shap")
+    return flat
+
+
+def main():
+    data = Path(os.getenv("DATA_PATH", "/data/ml_training.csv")).parent
+    root = Path(os.getenv("ARTIFACTS_DIR", data / "artifacts"))
+    dest = Path(os.getenv("DECISIONS_DIR", data / "decisions"))
+    rows = rank(pd.read_csv(root / "shap_predictions_sample.csv", dtype={"page": str}))
+    dest.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(map(flatten, rows)).to_csv(dest / "seo_actions_summary.csv", index=False)
+    with (dest / "seo_actions_details.jsonl").open("w", encoding="utf-8") as stream:
+        for record in rows:
+            print(json.dumps(record, ensure_ascii=False, allow_nan=False), file=stream)
+    print(f"Ranked {len(rows)} pages for review")
+
+
+if __name__ == "__main__":
+    main()
