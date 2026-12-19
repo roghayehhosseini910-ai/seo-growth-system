@@ -12,12 +12,27 @@ The prototype takes two approaches. A SQL rule flags high-visibility pages for r
 
 ![GrowPilot AI query mix example. The broad query grows from 20% to 80% of impressions. Page CTR falls from 4.2% to 1.8% with both query CTRs unchanged.](query-mix.png)
 
-**Would you rewrite the title?** On this synthetic guide, the specific query still earns 5% CTR and the broad one still earns 1%. The broad query now accounts for four times its original share of impressions. Before editing the page, I would check whether those new impressions match the audience we want to reach.
+**Would you rewrite the title?** I would hold off. The specific query still earns 5% CTR and the broad query still earns 1%. The page lost 960 clicks as the impression mix shifted. Did it also lose qualified inquiries?
+
+| Guide metric | Days 1–40 | Days 41–80 | Change |
+| --- | ---: | ---: | ---: |
+| Impressions | 40,000 | 40,000 | 0 |
+| Specific clicks | 1,600 | 400 | −1,200 |
+| Broad clicks | 80 | 320 | +240 |
+| Total clicks | 1,680 | 720 | −960 |
+| Page CTR | 4.2% | 1.8% | −2.4 pp |
+| Converting sessions in source | Unknown | Unknown | Unknown |
+| Converting sessions in simulated loss case | 30 | 20 | −10 |
+
+**[Try the interactive comparison](GrowPilot_Impact.html)** · Download the HTML file from GitHub and open it in a browser. It works offline. Switch between stable, falling and rising conversions, or enter your own counts. In the simulated loss case, organic sessions fall from 1,500 to 650. The conversion rate rises from 2.00% to 3.08% even as 10 fewer sessions produce a qualified inquiry.
+
+**Check visibility and intent.** The page’s average position moves from 4.2 to 7.8 while the specific and broad queries stay at 3 and 9. Compare each query by device and country. The simulated breakdown shows how opposing movements can cancel out. Its segments and intent labels are fictional. Use landing-page analytics to check qualified outcomes. Page totals alone cannot tell which individual search converted.
 
 Run the [standalone example](demo.py) from a checkout with Python 3.10+ and the standard library. It generates 320 synthetic rows in memory and reproduces the page rule without a database or Google account.
 
 ```sh
 python demo.py
+python demo.py --scenario loss
 python -m unittest discover -s tests -v
 ```
 

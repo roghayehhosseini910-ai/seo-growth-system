@@ -94,9 +94,135 @@ def export(rows, path):
             writer.writerow([*row[:5], rate(row.clicks, row.impressions), row.position])
 
 
+# Extra examples are independent of the GSC fixture, CSV and model inputs.
+# A conversion is one organic landing session with a qualified inquiry.
+# Each simulated period contains (sessions, converting sessions) for the
+# specific and broad intent groups. Real query attribution is unavailable.
+SCENARIOS = {
+    "unknown": None,
+    "steady": (((1430, 29), (70, 1)), ((360, 20), (290, 10))),
+    "loss": (((1430, 29), (70, 1)), ((360, 16), (290, 4))),
+    "gain": (((1430, 29), (70, 1)), ((360, 22), (290, 17))),
+}
+
+
+def conversion_rate(sessions, conversions):
+    """Distinguish unavailable tracking, no exposure and measured zero."""
+    for n in (sessions, conversions):
+        if n is not None and (type(n) is not int or n < 0):
+            raise ValueError("Use non-negative integer counts or None")
+    if sessions is None or conversions is None:
+        return None
+    if conversions > sessions:
+        raise ValueError("Count each converting session only once")
+    return conversions / sessions if sessions else None
+
+
+def outcomes(scenario):
+    groups = SCENARIOS[scenario]
+    if groups is None:
+        return [dict(sessions=None, conversions=None, cvr=None, broad=None)
+                for _ in range(2)]
+    result = []
+    for period in groups:
+        sessions = sum(s for s, _ in period)
+        conversions = sum(c for _, c in period)
+        result.append(dict(sessions=sessions, conversions=conversions,
+                           cvr=conversion_rate(sessions, conversions),
+                           broad=list(period[1])))
+    return result
+
+
+def pooled(rows):
+    impressions = sum(r.impressions for r in rows)
+    clicks = sum(r.clicks for r in rows)
+    if impressions <= 0:
+        raise ValueError("Each query needs impressions in both windows")
+    return dict(impressions=impressions, clicks=clicks, ctr=clicks / impressions,
+                position=sum(r.impressions * r.position for r in rows) / impressions)
+
+
+def impact(rows):
+    """Decompose guide clicks in order: volume, query mix, within-query CTR."""
+    windows = []
+    guide = [r for r in rows if r.page == GUIDE]
+    for offset in (0, DAYS // 2):
+        start = START + timedelta(days=offset)
+        stop = start + timedelta(days=DAYS // 2)
+        group = [r for r in guide if start.isoformat() <= r.date < stop.isoformat()]
+        if {r.query for r in group} != {SPECIFIC, BROAD}:
+            raise ValueError("Expected the two demo queries in each period")
+        windows.append(dict(page=pooled(group),
+                            specific=pooled([r for r in group if r.query == SPECIFIC]),
+                            broad=pooled([r for r in group if r.query == BROAD])))
+    old, new = windows
+    fixed_mix = new["page"]["impressions"] * old["page"]["ctr"]
+    expected = sum(new[q]["impressions"] * old[q]["ctr"] for q in ("specific", "broad"))
+    effects = dict(volume=fixed_mix - old["page"]["clicks"], mix=expected - fixed_mix,
+                   within=new["page"]["clicks"] - expected)
+    return dict(windows=windows, effects=effects)
+
+
+def segment_example(windows):
+    """Illustrative equal impression splits. The source rows have no geography."""
+    segments = []
+    for q in ("specific", "broad"):
+        for country, device, shift in (("DE", "Mobile", 1), ("DE", "Desktop", -1),
+                                       ("US", "Mobile", 0), ("US", "Desktop", 0)):
+            counts = [w[q]["impressions"] for w in windows]
+            if any(n % 4 for n in counts):
+                raise ValueError("Illustrative splits require equal whole quarters")
+            before, after = [w[q]["position"] for w in windows]
+            segments.append(dict(query=q, country=country, device=device,
+                                 impressions=[n // 4 for n in counts],
+                                 position=[before, after + (shift if q == "broad" else 0)]))
+    return segments
+
+
+def demo_data(rows):
+    data = impact(rows)
+    data["segments"] = segment_example(data["windows"])
+    data["scenarios"] = {name: outcomes(name) for name in SCENARIOS}
+    return data
+
+
+def show_impact(rows, scenario):
+    data = demo_data(rows)
+    a, b = data["windows"]
+    print("\nGuide totals | two 40-day windows")
+    for key in ("page", "specific", "broad"):
+        x, y = a[key], b[key]
+        print(f"  {key:9} impressions {x['impressions']:,} -> {y['impressions']:,}  "
+              f"clicks {x['clicks']:,} -> {y['clicks']:,}  "
+              f"CTR {x['ctr']:.1%} -> {y['ctr']:.1%}  "
+              f"position {x['position']:.1f} -> {y['position']:.1f}")
+    print("Click change by component:",
+          ", ".join(f"{k} {v:+,.0f}" for k, v in data["effects"].items()))
+    if scenario == "unknown":
+        print("Sessions, conversions and conversion rates: unknown in both periods.")
+        print("Check qualified inquiries before judging business impact.")
+        print("Use --scenario steady, loss or gain for simulated outcomes and positions.")
+        return
+    print(f"\nSIMULATION ONLY | {scenario} | fictional intent labels and segments")
+    old, new = data["scenarios"][scenario]
+    for label, item in zip(("Before", "After"), (old, new)):
+        s, c = item["broad"]
+        print(f"  {label}: {item['sessions']:,} organic sessions, "
+              f"{item['conversions']} converting sessions ({item['cvr']:.2%}). "
+              f"Illustrative broad group: {c}/{s} ({conversion_rate(s, c):.2%})")
+    delta = new["conversions"] - old["conversions"]
+    print(f"Change in converting sessions: {delta:+d}. No causal attribution.")
+    print("Simulated positions (lower is better). Compare within each row:")
+    for row in data["segments"]:
+        x, y = row["position"]
+        print(f"  {row['query']:9} {row['country']} {row['device']:7} {x:g} -> {y:g}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, help="Create a new synthetic input CSV")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="unknown",
+                        help="Optional simulated landing sessions and conversions")
     args = parser.parse_args()
     rows = list(fixture())
     print(f"GrowPilot AI | {len(rows)} synthetic rows | {DAYS} days")
@@ -107,6 +233,7 @@ def main():
     for label, (share, ctr) in zip(("Days 01-40", "Days 41-80"), periods(rows)):
         print(f"  {label}  specific share {share:.0%}  page CTR {ctr:.1%}")
     print("Both query CTRs held steady at 5% and 1%. Check the mix before editing.")
+    show_impact(rows, args.scenario)
     if args.csv:
         try:
             export(rows, args.csv)

@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>GrowPilot AI · Search impact</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#142e40;font:16px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header{width:min(1020px,93%);margin:auto}header,.row,.logo,.bar,.controls{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding:21px 0}.logo{font-size:21px;font-weight:780;letter-spacing:-.7px}small,.tag{font-size:12px;letter-spacing:1.1px;font-weight:700;text-transform:uppercase}.tag{color:#006f66}
+.hero{background:#102e41;color:white;border:0;padding:clamp(20px,4vw,36px)}.hero small{color:#89e3d6}h1,h2,p{margin:0}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;line-height:1.15;margin:10px 0}p{color:#485e6b;margin:8px 0;font-size:15px}.hero p{color:#d2e0e6;max-width:76ch}.hero .tiles{margin:25px 0 0}.tiles,.split,.fields{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.tiles div{border-top:1px solid #547083;padding-top:12px;color:#c5d7e3;font-size:14px}.tiles b{display:block;color:white;font-size:clamp(18px,2.4vw,25px);letter-spacing:-.6px}
+section{background:white;border:1px solid #dfe6e9;border-radius:17px;padding:clamp(14px,3vw,26px);margin-bottom:16px}h2{font-size:22px;letter-spacing:-.6px;line-height:1.27;margin:4px 0 10px}.split{grid-template-columns:1fr 1fr;gap:18px;margin:17px 0}table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:right;padding:10px 4px;border-bottom:1px solid #e5eaef}th{font-size:13px;font-weight:600;color:#526976}th:first-child,td:first-child{text-align:left}tbody tr:last-child>*{border-bottom:0}td{font-weight:550}strong{color:#173e53}
+.controls{flex-wrap:wrap;justify-content:flex-start;margin:15px 0}button,select,input{font:inherit;font-weight:600;color:#143548;background:#fff;border:1px solid #bcced5;border-radius:10px;padding:10px 13px;font-size:15px;min-height:44px}button,select{cursor:pointer}button[aria-pressed=true]{color:white;background:#006e65;border-color:#006e65}button:hover{border-color:#006e65}:focus-visible{outline:3px solid #d59018;outline-offset:2px}.fields{margin:18px 0}.fields input{display:block;width:100%;margin-top:5px;font-size:16px}label{font-size:14px;font-weight:600}
+[hidden]{display:none!important}.box{padding:16px 18px;background:#e6f6f2;border-radius:12px;margin:12px 0;font-size:15px;border-left:4px solid #098174}.warn{background:#fff3dd;border-color:#dd951a}.bad{color:#ab4430}.good{color:#007165}.note{font-size:13px;color:#526976}.bar{height:32px;overflow:hidden;border-radius:7px;gap:0;color:white;margin:6px 0 16px;font-size:14px}.bar span{display:grid;place-items:center;height:100%;background:#16746c}.bar span+span{background:#435a95}.key{display:inline-block;width:11px;height:11px;background:#16746c;border-radius:3px;margin-right:5px}.blue{background:#435a95}.chart{align-self:center;background:#f3f6fa;padding:18px;border-radius:12px;font-size:14px}.row{flex-wrap:wrap}summary{cursor:pointer;font-weight:600}footer{margin:20px auto 38px;text-align:center}details{margin-top:16px}.label{color:#08685f;font-size:13px;font-weight:700}.compact{line-height:1.35}
+@media(max-width:750px){.split{grid-template-columns:1fr}.tiles,.fields{grid-template-columns:1fr 1fr}.hero b{font-size:19px}th,td{font-size:13px;padding:9px 2px}.controls{gap:6px}button,select{font-size:14px;padding:9px}small,.tag{font-size:11px}.logo{font-size:18px}h2{font-size:20px}p,.box{font-size:14px}.compact{font-size:12px}.box{padding:12px}.fields label{min-width:0}}
+@media print{body{background:white}section{break-inside:avoid}*{print-color-adjust:exact}button[aria-pressed=false]{display:none}}
+</style></head>
+<body><header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#08786c"/><path d="M7 22L14 15L18 19L25 10M17 10H25V18" fill="none" stroke="white" stroke-width="2.7"/></svg>GrowPilot AI</div><span class="tag">Synthetic demo</span></header>
+<main>
+<section class="hero"><small>Search impact &nbsp; / &nbsp; Two 40-day periods</small>
+<h1>Did we lose valuable visits?</h1>
+<p>Keep the title for now. A shift toward broader searches explains all 960 lost clicks in this example. Check what visitors did next before deciding how much the loss matters.</p>
+<div class="tiles"><div>Impressions<b>40k → 40k</b>Unchanged</div><div>Clicks<b>1,680 → 720</b>−960 &nbsp; (−57.1%)</div><div>Page CTR<b>4.2% → 1.8%</b>−2.4 percentage points</div><div>Conversions<b id="headline">Unknown</b><span id="hint">No tracking supplied</span></div></div></section>
+<noscript>Open in a browser with JavaScript enabled to compare scenarios. The source has no conversion data.</noscript>
+<section><span class="tag">01 &nbsp; / &nbsp; Business impact</span><h2>Did qualified inquiries change?</h2>
+<p>Choose an outcome. Search clicks stay fixed. One conversion means a Google organic landing session with at least one qualified inquiry.</p>
+<div class="controls" role="group" aria-label="Outcome scenario">
+<button data-key="unknown" aria-pressed="true">Original</button><button data-key="steady">Stable</button><button data-key="loss">Fewer</button><button data-key="gain">More</button><button data-key="custom">Custom</button></div>
+<div class="fields" id="custom" hidden>
+<label>Sessions before<input id="s0" inputmode="numeric" placeholder="Unknown"></label>
+<label>Conversions before<input id="c0" inputmode="numeric" placeholder="Unknown"></label>
+<label>Sessions after<input id="s1" inputmode="numeric" placeholder="Unknown"></label>
+<label>Conversions after<input id="c1" inputmode="numeric" placeholder="Unknown"></label></div>
+<div class="label" id="mode"></div>
+<table aria-label="Landing page results"><thead><tr><th>Page metric</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody id="metrics"></tbody></table>
+<div aria-live="polite" id="decision" class="box"></div>
+<p class="note">Conversion rate = converting sessions ÷ organic landing sessions. Search clicks and sessions are measured separately. A dash means unavailable. A measured zero stays zero. All inputs stay on this device.</p>
+</section>
+<section><span class="tag">02 &nbsp; / &nbsp; Search mix</span><h2>Which searches changed?</h2>
+<p>On /guides/trail-shoes, the specific query is “trail shoes for rocky terrain”. The broad query is “running shoes”.</p>
+<div class="split"><div class="chart">
+<div class="row"><b><i class="key"></i>Specific</b><b><i class="key blue"></i>Broad</b></div>
+<p>Before · days 1–40</p><div class="bar"><span style="width:80%">80%</span><span style="width:20%">20%</span></div>
+<p>After · days 41–80</p><div class="bar"><span style="width:20%">20%</span><span style="width:80%">80%</span></div>Share of total impressions</div>
+<table aria-label="Search comparison"><thead><tr><th>Query metric</th><th>Before</th><th>After</th></tr></thead><tbody id="queries"></tbody></table></div>
+<div class="box"><strong>Specific −1,200 clicks &nbsp; · &nbsp; Broad +240 clicks</strong><br>At the original click rates, 8,000 × 5% + 32,000 × 1% gives 720 clicks. The observed total is also 720. Volume and changes in each query’s CTR contribute zero.</div>
+<h2>Did broader traffic convert?</h2><p id="broad"></p>
+<p class="note">Only the simulated scenarios have fictional intent labels. Page totals alone cannot identify the query behind an inquiry. For live analysis, compare similar landing pages targeting different intents and treat differences as evidence to investigate.</p></section>
+<section><span class="tag">03 &nbsp; / &nbsp; Visibility</span><h2>Did rankings slip within a segment?</h2>
+<p>The impression-weighted page position moved from 4.2 to 7.8. The specific query held at 3 and the broad query at 9. Lower positions are better.</p>
+<div class="controls"><button id="seg" aria-pressed="false" aria-controls="panel">Show simulated breakdown</button></div>
+<div id="panel" hidden><div class="label">FICTIONAL SPLIT · Equal impressions per country-device pair</div>
+<div class="controls"><label>Query <select id="q"><option value="broad">Broad</option><option value="specific">Specific</option></select></label><label>Country <select id="ct"><option value="">All</option><option>DE</option><option>US</option></select></label><label>Device <select id="dv"><option value="">All</option><option>Mobile</option><option>Desktop</option></select></label></div>
+<table aria-label="Simulated average positions"><thead><tr><th>Segment</th><th>Impr. A → B</th><th>Pos. A → B</th><th>Shift</th></tr></thead><tbody id="segments"></tbody></table>
+<p id="rank" class="box"></p></div>
+<p class="note">The original data has no country or device fields. In this example A is before and B is after. Compare the same query, page, country and device across periods before attributing a change to the title.</p>
+<details><summary>How to check a real page</summary><p>Match dates, time zones, landing page, country, device and Google organic traffic. Check tracking coverage, the inquiry definition and reporting delays. Inspect which specific searches lost impressions. Compare demand, relevance and the search results before testing a title change. The examples describe counts only and do not measure revenue or prove causality.</p></details>
+</section><footer class="note">GrowPilot AI &nbsp; · &nbsp; Offline example &nbsp; · &nbsp; No live account connected</footer></main>
+<script type="application/json" id="fixture">{
+  "windows": [
+    {
+      "page": {
+        "impressions": 40000,
+        "clicks": 1680,
+        "ctr": 0.042,
+        "position": 4.2
+      },
+      "specific": {
+        "impressions": 32000,
+        "clicks": 1600,
+        "ctr": 0.05,
+        "position": 3.0
+      },
+      "broad": {
+        "impressions": 8000,
+        "clicks": 80,
+        "ctr": 0.01,
+        "position": 9.0
+      }
+    },
+    {
+      "page": {
+        "impressions": 40000,
+        "clicks": 720,
+        "ctr": 0.018,
+        "position": 7.8
+      },
+      "specific": {
+        "impressions": 8000,
+        "clicks": 400,
+        "ctr": 0.05,
+        "position": 3.0
+      },
+      "broad": {
+        "impressions": 32000,
+        "clicks": 320,
+        "ctr": 0.01,
+        "position": 9.0
+      }
+    }
+  ],
+  "effects": {
+    "volume": 0.0,
+    "mix": -960.0,
+    "within": 0.0
+  },
+  "segments": [
+    {
+      "query": "specific",
+      "country": "DE",
+      "device": "Mobile",
+      "impressions": [
+        8000,
+        2000
+      ],
+      "position": [
+        3.0,
+        3.0
+      ]
+    },
+    {
+      "query": "specific",
+      "country": "DE",
+      "device": "Desktop",
+      "impressions": [
+        8000,
+        2000
+      ],
+      "position": [
+        3.0,
+        3.0
+      ]
+    },
+    {
+      "query": "specific",
+      "country": "US",
+      "device": "Mobile",
+      "impressions": [
+        8000,
+        2000
+      ],
+      "position": [
+        3.0,
+        3.0
+      ]
+    },
+    {
+      "query": "specific",
+      "country": "US",
+      "device": "Desktop",
+      "impressions": [
+        8000,
+        2000
+      ],
+      "position": [
+        3.0,
+        3.0
+      ]
+    },
+    {
+      "query": "broad",
+      "country": "DE",
+      "device": "Mobile",
+      "impressions": [
+        2000,
+        8000
+      ],
+      "position": [
+        9.0,
+        10.0
+      ]
+    },
+    {
+      "query": "broad",
+      "country": "DE",
+      "device": "Desktop",
+      "impressions": [
+        2000,
+        8000
+      ],
+      "position": [
+        9.0,
+        8.0
+      ]
+    },
+    {
+      "query": "broad",
+      "country": "US",
+      "device": "Mobile",
+      "impressions": [
+        2000,
+        8000
+      ],
+      "position": [
+        9.0,
+        9.0
+      ]
+    },
+    {
+      "query": "broad",
+      "country": "US",
+      "device": "Desktop",
+      "impressions": [
+        2000,
+        8000
+      ],
+      "position": [
+        9.0,
+        9.0
+      ]
+    }
+  ],
+  "scenarios": {
+    "unknown": [
+      {
+        "sessions": null,
+        "conversions": null,
+        "cvr": null,
+        "broad": null
+      },
+      {
+        "sessions": null,
+        "conversions": null,
+        "cvr": null,
+        "broad": null
+      }
+    ],
+    "steady": [
+      {
+        "sessions": 1500,
+        "conversions": 30,
+        "cvr": 0.02,
+        "broad": [
+          70,
+          1
+        ]
+      },
+      {
+        "sessions": 650,
+        "conversions": 30,
+        "cvr": 0.046153846153846156,
+        "broad": [
+          290,
+          10
+        ]
+      }
+    ],
+    "loss": [
+      {
+        "sessions": 1500,
+        "conversions": 30,
+        "cvr": 0.02,
+        "broad": [
+          70,
+          1
+        ]
+      },
+      {
+        "sessions": 650,
+        "conversions": 20,
+        "cvr": 0.03076923076923077,
+        "broad": [
+          290,
+          4
+        ]
+      }
+    ],
+    "gain": [
+      {
+        "sessions": 1500,
+        "conversions": 30,
+        "cvr": 0.02,
+        "broad": [
+          70,
+          1
+        ]
+      },
+      {
+        "sessions": 650,
+        "conversions": 39,
+        "cvr": 0.06,
+        "broad": [
+          290,
+          17
+        ]
+      }
+    ]
+  }
+}</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+const data=JSON.parse(el('fixture').textContent);
+const num=n=>n==null?'—':n.toLocaleString('en-US');
+const pct=n=>n==null?'—':(100*n).toFixed(2)+'%';
+const signed=n=>n==null?'—':(n>0?'+':'')+num(n);
+const delta=(a,b)=>a==null||b==null?null:b-a;
+const pp=(a,b)=>a==null||b==null?'—':(b>a?'+':'')+((b-a)*100).toFixed(2)+' pp';
+const row=(...values)=>'<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+let key='unknown';
+function custom(i){
+  function count(id){
+    const s=el(id+i).value.trim();
+    if(!s)return null;
+    if(!/^[0-9]{1,9}$/.test(s))throw Error('Use whole counts from 0 to 999,999,999 or leave the field blank.');
+    return Number(s);
+  }
+  const sessions=count('s'), conversions=count('c');
+  if(sessions!=null&&conversions>sessions)throw Error('Converting sessions cannot exceed total sessions in either period.');
+  return {sessions, conversions, cvr:sessions&&conversions!=null?conversions/sessions:null};
+}
+function render(){
+  document.querySelectorAll('[data-key]').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.key===key)));
+  el('custom').hidden=key!=='custom';
+  el('mode').textContent=key==='unknown'?'Original fixture · search data only':key==='custom'?'Custom example · blank means unknown':'Simulated outcomes · illustrative only';
+  let items, problem='';
+  try{items=key==='custom'?[custom(0),custom(1)]:data.scenarios[key]}
+  catch(e){items=data.scenarios.unknown;problem=e.message}
+  const [a,b]=items, d=delta(a.conversions,b.conversions);
+  el('headline').textContent=d==null?'Unknown':num(a.conversions)+' → '+num(b.conversions);
+  el('hint').textContent=problem?'Check inputs':key==='unknown'?'No tracking supplied':key==='custom'?'Custom example':'Simulated only';
+  el('metrics').innerHTML=['sessions','conversions'].map((k,i)=>row(i?'Conversions':'Organic sessions',num(a[k]),num(b[k]),signed(delta(a[k],b[k])))).join('')+row('Conversion rate',pct(a.cvr),pct(b.cvr),pp(a.cvr,b.cvr));
+  el('decision').className='box'+(d==null||d<0?' warn':'');
+  let verdict=d==null?'Business impact is unknown. Check conversion tracking for both periods before assigning value to the missing clicks.':
+    d<0?num(-d)+' fewer converting sessions. '+(a.cvr!=null&&b.cvr!=null&&b.cvr>a.cvr?'The higher rate hides a drop in total outcomes. ':'')+'Check tracking and the decline in specific searches first.':
+    d>0?num(d)+' more converting sessions despite fewer clicks. Verify lead quality and check whether this holds over time.':
+    'The conversion count held steady. Check lead quality and value before assuming business impact was neutral.';
+  if(d!=null&&(a.sessions===0||b.sessions===0))verdict+=' A period with zero sessions has no defined conversion rate.';
+  el('decision').textContent=problem||verdict;
+  el('broad').textContent=a.broad?'Simulated broad group only. '+[a,b].map(x=>num(x.broad[1])+' of '+num(x.broad[0])+' sessions ('+pct(x.broad[1]/x.broad[0])+')').join(' → ')+'. The small starting count makes this comparison uncertain.':'Unknown. Choose Stable, Fewer or More to explore a simulated broad group.';
+}
+el('queries').innerHTML=['specific','broad'].map(k=>{
+  const [a,b]=data.windows.map(w=>w[k]), name=k==='broad'?'Broad':'Specific';
+  return row(name+' impressions',num(a.impressions),num(b.impressions))+row(name+' clicks',num(a.clicks),num(b.clicks))+row(name+' CTR',pct(a.ctr),pct(b.ctr));
+}).join('');
+function segments(){
+  const rows=data.segments.filter(r=>r.query===el('q').value&&(!el('ct').value||el('ct').value===r.country)&&(!el('dv').value||el('dv').value===r.device));
+  el('segments').innerHTML=rows.map(r=>{
+    const d=r.position[1]-r.position[0];
+    return row(r.country+' '+r.device,r.impressions.map(num).join(' → '),r.position.join(' → '),'<span class="'+(d>0?'bad':'good')+'">'+(d>0?'Worse':d<0?'Better':'Flat')+'</span>');
+  }).join('');
+  const pos=[0,1].map(i=>rows.reduce((s,r)=>s+r.position[i]*r.impressions[i],0)/rows.reduce((s,r)=>s+r.impressions[i],0));
+  el('rank').textContent='Weighted position for this selection: '+pos.map(x=>x.toFixed(2)).join(' → ')+'. '+(rows.some(r=>r.position[0]!==r.position[1])?'Review the changed rows individually. Opposite movements can cancel out.':'All selected segments held steady.');
+}
+document.querySelectorAll('[data-key]').forEach(x=>x.onclick=()=>{key=x.dataset.key;render()});
+document.querySelectorAll('input').forEach(x=>x.oninput=render);
+document.querySelectorAll('select').forEach(x=>x.onchange=segments);
+el('seg').onclick=()=>{const p=el('panel');p.hidden=!p.hidden;el('seg').setAttribute('aria-pressed',String(!p.hidden));el('seg').textContent=(p.hidden?'Show':'Hide')+' simulated breakdown'};
+render();segments();
+</script></body></html>
