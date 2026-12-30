@@ -242,6 +242,16 @@ def page_controls(page_totals):
     return pairs
 
 
+def coverage_label(seen, total):
+    """Keep a rounded percentage from hiding a nonzero count or gap."""
+    value = f"{seen / total:.2%}"
+    if seen < total and value == "100.00%":
+        return "<100%"
+    if seen > 0 and value == "0.00%":
+        return "<0.01%"
+    return value
+
+
 def show_impact(rows, scenario, *, page_totals=None, comparable=False, recommendation=None):
     """Scope arithmetic to the two observed queries unless both windows reconcile.
 
@@ -269,11 +279,25 @@ def show_impact(rows, scenario, *, page_totals=None, comparable=False, recommend
     a, b = data["windows"]
     observed = [(w["page"]["clicks"], w["page"]["impressions"]) for w in (a, b)]
     reconciled = controls == observed
+    if controls is not None:
+        gaps = [(c - x, n - y) for (c, n), (x, y) in zip(controls, observed)]
+        if any(not 0 <= clicks <= impressions for clicks, impressions in gaps):
+            print("Matched queries only | Breakdown withheld: counts conflict with page totals.")
+            print("Human review required: check the query export and page controls.")
+            return
+        coverage = [coverage_label(y, n) for (_, n), (_, y) in zip(controls, observed)]
+        print(f"Matched impression coverage: {coverage[0]} -> {coverage[1]}")
+        if not reconciled:
+            (dc0, dn0), (dc1, dn1) = gaps
+            print(f"Unmatched clicks: {dc0:,} -> {dc1:,}  "
+                  f"unmatched impressions: {dn0:,} -> {dn1:,}")
+            print("Page attribution undetermined. The missing rows can have different rates.")
     if reconciled:
         print("\nPage breakdown | two 40-day windows | counts reconcile")
+    elif controls is None:
+        print("\nMatched queries only | missing page controls | no page attribution")
     else:
-        reason = "missing" if controls is None else "inconsistent"
-        print(f"\nMatched queries only | {reason} page controls | no page attribution")
+        print("\nMatched queries only | partial coverage | no page attribution")
     for key in ("page", "specific", "broad"):
         x, y = a[key], b[key]
         label = "matched" if key == "page" and not reconciled else key
