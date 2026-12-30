@@ -6,10 +6,11 @@ They do not judge arbitrary prose or validate the effect of a title edit.
 import sys
 import unittest
 from contextlib import redirect_stdout
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
-from demo import main
+from demo import BROAD, DAYS, GUIDE, SPECIFIC, START, fixture, main
 
 
 def render(*args):
@@ -48,3 +49,36 @@ class ReportOutputTests(unittest.TestCase):
                 self.assertIn(f"SIMULATION ONLY | {scenario} |", report)
                 self.assertIn(f"Change in converting sessions: {delta:+d}.", report)
                 self.assertIn("No causal attribution.", report)
+
+
+def with_daily_changes(specific=0, broad=0):
+    """Change only guide clicks in the second half of our synthetic panel."""
+    start = (START + timedelta(days=DAYS // 2)).isoformat()
+    adjustments = {SPECIFIC: specific, BROAD: broad}
+    rows = [r._replace(clicks=r.clicks + adjustments[r.query])
+            if r.page == GUIDE and r.date >= start else r for r in fixture()]
+    with patch("demo.fixture", return_value=rows):
+        return render()
+
+
+class QueryReviewTests(unittest.TestCase):
+    def test_unchanged_queries_explain_the_guide(self):
+        report = render()
+        self.assertIn("CTR at previous query rates: 1.80%", report)
+        self.assertIn("mix -2.40 pp, within +0.00 pp", report)
+
+    def test_falling_broad_rate_requires_review(self):
+        # Four fewer clicks on each of 40 days, with the same impressions.
+        report = with_daily_changes(broad=-4)
+        self.assertNotIn("Both query CTRs held steady", report)
+        self.assertIn("clicks 1,680 -> 560", report)
+        self.assertIn("mix -2.40 pp, within -0.40 pp", report)
+        self.assertIn("Review CTR changes for: broad.", report)
+        self.assertIn("These figures cannot establish a title effect.", report)
+
+    def test_offsetting_changes_do_not_look_stable(self):
+        report = with_daily_changes(specific=1, broad=-1)
+        self.assertNotIn("Both query CTRs held steady", report)
+        self.assertIn("clicks 1,680 -> 720", report)
+        self.assertIn("mix -2.40 pp, within +0.00 pp", report)
+        self.assertIn("Review CTR changes for: specific, broad.", report)
