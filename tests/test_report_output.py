@@ -10,7 +10,7 @@ from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
-from demo import BROAD, DAYS, GUIDE, SPECIFIC, START, fixture, main
+from demo import BROAD, DAYS, GUIDE, SPECIFIC, START, fixture, main, show_impact
 
 
 def render(*args):
@@ -82,3 +82,75 @@ class QueryReviewTests(unittest.TestCase):
         self.assertIn("clicks 1,680 -> 720", report)
         self.assertIn("mix -2.40 pp, within +0.00 pp", report)
         self.assertIn("Review CTR changes for: specific, broad.", report)
+
+
+def guide_report(rows, **options):
+    with redirect_stdout(StringIO()) as output:
+        show_impact(rows, "unknown", **options)
+    return " ".join(output.getvalue().split())
+
+
+class EvidenceBoundaryTests(unittest.TestCase):
+    # Independent control totals for the two 40-day windows in fixture().
+    totals = ((1680, 40000), (720, 40000))
+
+    def setUp(self):
+        self.rows = list(fixture())
+
+    def test_cli_labels_the_observed_population(self):
+        self.assertIn("Matched queries only", render())
+        self.assertNotIn("Page breakdown", render())
+
+    def test_complete_counts_allow_page_arithmetic(self):
+        report = guide_report(self.rows, page_totals=self.totals, comparable=True)
+        self.assertIn("Page breakdown", report)
+        self.assertIn("volume +0, mix -960, within +0", report)
+        self.assertIn("These figures cannot establish a title effect.", report)
+
+    def test_one_missing_day_does_not_change_the_page_totals(self):
+        last_day = (START + timedelta(days=DAYS - 1)).isoformat()
+        rows = [r for r in self.rows if r.date != last_day]
+        report = guide_report(rows, page_totals=self.totals, comparable=True)
+        self.assertIn("Observed page clicks: 1,680 -> 720", report)
+        self.assertIn("Matched queries only", report)
+        self.assertIn("clicks 1,680 -> 702", report)
+        self.assertIn("volume -42, mix -936, within +0", report)
+        self.assertIn("Both query CTRs held steady", report)
+        self.assertNotIn("Page breakdown", report)
+
+    def test_each_count_in_each_window_is_required(self):
+        for period in (0, 1):
+            for field in (0, 1):
+                totals = [list(pair) for pair in self.totals]
+                totals[period][field] += 1
+                with self.subTest(period=period, field=field):
+                    report = guide_report(self.rows, page_totals=totals, comparable=True)
+                    self.assertIn("Matched queries only", report)
+                    self.assertNotIn("Page breakdown", report)
+
+    def test_totals_do_not_prove_comparability_or_replace_missing_queries(self):
+        subset = [r for r in self.rows if r.query != BROAD]
+        for rows, comparable in ((self.rows, False), (subset, True)):
+            with self.subTest(comparable=comparable):
+                report = guide_report(rows, page_totals=self.totals, comparable=comparable)
+                self.assertIn("Observed page clicks: 1,680 -> 720", report)
+                self.assertIn("Breakdown withheld", report)
+                self.assertNotIn("mix -960", report)
+                self.assertNotIn("held steady", report)
+
+    def test_experiment_is_a_proposal_only(self):
+        action = "Compare two guide headings in a controlled test."
+        report = guide_report(self.rows, comparable=True, recommendation=action)
+        self.assertIn(action, report)
+        self.assertIn("These figures cannot establish a title effect.", report)
+        self.assertNotIn("Human review required", report)
+
+    def test_correct_numbers_cannot_clear_unreviewed_copy(self):
+        claim = "A new heading explains all the lost traffic."
+        for draft in (claim, "Check the mix before editing. " + claim, "Maybe.", ""):
+            with self.subTest(draft=draft):
+                report = guide_report(self.rows, comparable=True, recommendation=draft)
+                self.assertIn("clicks 1,680 -> 720", report)
+                self.assertIn("These figures cannot establish a title effect.", report)
+                self.assertIn("Human review required", report)
+                self.assertNotIn(claim, report)
