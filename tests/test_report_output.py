@@ -154,3 +154,42 @@ class EvidenceBoundaryTests(unittest.TestCase):
                 self.assertIn("These figures cannot establish a title effect.", report)
                 self.assertIn("Human review required", report)
                 self.assertNotIn(claim, report)
+
+    def test_complete_panel_has_no_unmatched_traffic(self):
+        report = guide_report(self.rows, page_totals=self.totals, comparable=True)
+        self.assertIn("Matched impression coverage: 100.00% -> 100.00%", report)
+        self.assertIn("Page breakdown", report)
+        self.assertNotIn("Page attribution undetermined", report)
+
+    def test_missing_blocks_leave_a_measurable_gap(self):
+        # Omit the first five and last ten days from the query export only.
+        first = (START + timedelta(days=5)).isoformat()
+        stop = (START + timedelta(days=DAYS - 10)).isoformat()
+        rows = [r for r in self.rows if first <= r.date < stop]
+        report = guide_report(rows, page_totals=self.totals, comparable=True)
+        self.assertIn("Matched impression coverage: 87.50% -> 75.00%", report)
+        self.assertIn("Unmatched clicks: 210 -> 180", report)
+        self.assertIn("unmatched impressions: 5,000 -> 10,000", report)
+        self.assertIn("Page attribution undetermined", report)
+        self.assertIn("Both query CTRs held steady", report)
+        self.assertNotIn("Page breakdown", report)
+
+    def test_impossible_remainders_stop_the_review(self):
+        # Excess observed counts and two clicks on one remaining impression.
+        for pair in ((719, 40000), (720, 39999), (722, 40001)):
+            with self.subTest(pair=pair):
+                report = guide_report(self.rows, page_totals=(self.totals[0], pair),
+                                      comparable=True)
+                self.assertIn("Breakdown withheld", report)
+                self.assertIn("Human review required", report)
+                self.assertNotIn("Matched impression coverage", report)
+                self.assertNotIn("Click change by component", report)
+                self.assertNotIn("Check the mix before editing", report)
+
+    def test_one_extra_impression_cannot_round_to_full_coverage(self):
+        controls = (self.totals[0], (720, 40001))
+        report = guide_report(self.rows, page_totals=controls, comparable=True)
+        self.assertIn("Matched impression coverage: 100.00% -> <100%", report)
+        self.assertIn("Unmatched clicks: 0 -> 0", report)
+        self.assertIn("Page attribution undetermined", report)
+        self.assertNotIn("Page breakdown", report)
