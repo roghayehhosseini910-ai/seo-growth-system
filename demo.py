@@ -134,6 +134,9 @@ def outcomes(scenario):
 
 
 def pooled(rows):
+    if any(type(r.clicks) is not int or type(r.impressions) is not int
+           or not 0 <= r.clicks <= r.impressions for r in rows):
+        raise ValueError("Invalid query counts")
     impressions = sum(r.impressions for r in rows)
     clicks = sum(r.clicks for r in rows)
     if impressions <= 0:
@@ -186,8 +189,20 @@ def demo_data(rows):
     return data
 
 
-def show_query_review(data):
-    """Explain the demo's click breakdown in percentage points of page CTR."""
+def show_recommendation(default, recommendation):
+    """Only render known copy for this observational demo. No free-text inference."""
+    experiment = "Compare two guide headings in a controlled test."
+    if recommendation is None:
+        print(default)
+    elif recommendation in (default, experiment):
+        print(recommendation)
+    else:
+        print("Human review required: check the recommendation against the evidence.")
+    print("These figures cannot establish a title effect.")
+
+
+def show_query_review(data, *, recommendation=None):
+    """Explain percentage-point changes within the population just printed."""
     old, new = data["windows"]
     effects = data["effects"]
     volume = new["page"]["impressions"]
@@ -204,35 +219,78 @@ def show_query_review(data):
             changed.append(key)
     if changed:
         print(f"Review CTR changes for: {', '.join(changed)}.")
-        print("Check positions, devices and countries before editing.")
+        action = "Check positions, devices and countries before editing."
     else:
         specific = 100 * new["specific"]["ctr"]
         broad = 100 * new["broad"]["ctr"]
-        print(f"Both query CTRs held steady at {specific:g}% and {broad:g}%. "
-              "Check the mix before editing.")
-    print("These figures cannot establish a title effect.")
+        print(f"Both query CTRs held steady at {specific:g}% and {broad:g}%.")
+        action = "Check the mix before editing."
+    show_recommendation(action, recommendation)
 
 
-def show_impact(rows, scenario):
-    data = demo_data(rows)
+def page_controls(page_totals):
+    """Read independent (clicks, impressions) pairs in period order."""
+    if page_totals is None:
+        return None
+    before, after = page_totals
+    pairs = []
+    for clicks, impressions in (before, after):
+        if (type(clicks) is not int or type(impressions) is not int
+                or not 0 <= clicks <= impressions or impressions == 0):
+            raise ValueError("Invalid page control counts")
+        pairs.append((clicks, impressions))
+    return pairs
+
+
+def show_impact(rows, scenario, *, page_totals=None, comparable=False, recommendation=None):
+    """Scope arithmetic to the two observed queries unless both windows reconcile.
+
+    Set comparable=True only for consistent query definitions, filters and dates.
+    Supply page_totals from a separate count, never by summing the query rows.
+    """
+    try:
+        controls = page_controls(page_totals)
+    except (TypeError, ValueError):
+        print("Breakdown withheld. Human review required: invalid page controls.")
+        return
+    if controls:
+        (c0, n0), (c1, n1) = controls
+        print(f"Observed page clicks: {c0:,} -> {c1:,}  impressions {n0:,} -> {n1:,}  "
+              f"CTR {c0 / n0:.2%} -> {c1 / n1:.2%}")
+    try:
+        if comparable is not True:
+            raise ValueError("Query comparability has not been confirmed")
+        data = impact(rows)
+    except ValueError as exc:
+        print(f"Breakdown withheld: {exc}.")
+        print("Human review required: verify the source data before recommending edits.")
+        return
+
     a, b = data["windows"]
-    print("\nGuide totals | two 40-day windows")
+    observed = [(w["page"]["clicks"], w["page"]["impressions"]) for w in (a, b)]
+    reconciled = controls == observed
+    if reconciled:
+        print("\nPage breakdown | two 40-day windows | counts reconcile")
+    else:
+        reason = "missing" if controls is None else "inconsistent"
+        print(f"\nMatched queries only | {reason} page controls | no page attribution")
     for key in ("page", "specific", "broad"):
         x, y = a[key], b[key]
-        print(f"  {key:9} impressions {x['impressions']:,} -> {y['impressions']:,}  "
+        label = "matched" if key == "page" and not reconciled else key
+        print(f"  {label:9} impressions {x['impressions']:,} -> {y['impressions']:,}  "
               f"clicks {x['clicks']:,} -> {y['clicks']:,}  "
               f"CTR {x['ctr']:.1%} -> {y['ctr']:.1%}  "
               f"position {x['position']:.1f} -> {y['position']:.1f}")
     print("Click change by component:",
           ", ".join(f"{k} {v:+,.0f}" for k, v in data["effects"].items()))
-    show_query_review(data)
+    show_query_review(data, recommendation=recommendation)
     if scenario == "unknown":
         print("Sessions, conversions and conversion rates: unknown in both periods.")
         print("Check qualified inquiries before judging business impact.")
         print("Use --scenario steady, loss or gain for simulated outcomes and positions.")
         return
     print(f"\nSIMULATION ONLY | {scenario} | fictional intent labels and segments")
-    old, new = data["scenarios"][scenario]
+    old, new = outcomes(scenario)
     for label, item in zip(("Before", "After"), (old, new)):
         s, c = item["broad"]
         print(f"  {label}: {item['sessions']:,} organic sessions, "
@@ -241,7 +299,7 @@ def show_impact(rows, scenario):
     delta = new["conversions"] - old["conversions"]
     print(f"Change in converting sessions: {delta:+d}. No causal attribution.")
     print("Simulated positions (lower is better). Compare within each row:")
-    for row in data["segments"]:
+    for row in segment_example(data["windows"]):
         x, y = row["position"]
         print(f"  {row['query']:9} {row['country']} {row['device']:7} {x:g} -> {y:g}")
 
@@ -257,10 +315,10 @@ def main():
     print("Page review order (score, not expected clicks)")
     for page, score in shortlist(rows):
         print(f"  {score:,.0f}  {page}")
-    print(f"\nQuery mix on {GUIDE}")
+    print(f"\nQuery mix on {GUIDE} | page CTR uses only the synthetic rows shown")
     for label, (share, ctr) in zip(("Days 01-40", "Days 41-80"), periods(rows)):
         print(f"  {label}  specific share {share:.0%}  page CTR {ctr:.1%}")
-    show_impact(rows, args.scenario)
+    show_impact(rows, args.scenario, comparable=True)
     if args.csv:
         try:
             export(rows, args.csv)
