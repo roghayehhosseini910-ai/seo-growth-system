@@ -186,6 +186,33 @@ def demo_data(rows):
     return data
 
 
+def show_query_review(data):
+    """Explain the demo's click breakdown in percentage points of page CTR."""
+    old, new = data["windows"]
+    effects = data["effects"]
+    volume = new["page"]["impressions"]
+    expected = (new["page"]["clicks"] - effects["within"]) / volume
+    print(f"CTR at previous query rates: {expected:.2%} (current impressions)")
+    print(f"CTR change: mix {100 * effects['mix'] / volume:+.2f} pp, "
+          f"within {100 * effects['within'] / volume:+.2f} pp (percentage points)")
+
+    # Opposite changes can cancel in the total. Compare exact counts per query.
+    changed = []
+    for key in ("specific", "broad"):
+        a, b = old[key], new[key]
+        if a["clicks"] * b["impressions"] != b["clicks"] * a["impressions"]:
+            changed.append(key)
+    if changed:
+        print(f"Review CTR changes for: {', '.join(changed)}.")
+        print("Check positions, devices and countries before editing.")
+    else:
+        specific = 100 * new["specific"]["ctr"]
+        broad = 100 * new["broad"]["ctr"]
+        print(f"Both query CTRs held steady at {specific:g}% and {broad:g}%. "
+              "Check the mix before editing.")
+    print("These figures cannot establish a title effect.")
+
+
 def show_impact(rows, scenario):
     data = demo_data(rows)
     a, b = data["windows"]
@@ -198,6 +225,7 @@ def show_impact(rows, scenario):
               f"position {x['position']:.1f} -> {y['position']:.1f}")
     print("Click change by component:",
           ", ".join(f"{k} {v:+,.0f}" for k, v in data["effects"].items()))
+    show_query_review(data)
     if scenario == "unknown":
         print("Sessions, conversions and conversion rates: unknown in both periods.")
         print("Check qualified inquiries before judging business impact.")
@@ -232,7 +260,6 @@ def main():
     print(f"\nQuery mix on {GUIDE}")
     for label, (share, ctr) in zip(("Days 01-40", "Days 41-80"), periods(rows)):
         print(f"  {label}  specific share {share:.0%}  page CTR {ctr:.1%}")
-    print("Both query CTRs held steady at 5% and 1%. Check the mix before editing.")
     show_impact(rows, args.scenario)
     if args.csv:
         try:
