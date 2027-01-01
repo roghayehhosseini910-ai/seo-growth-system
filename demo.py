@@ -5,6 +5,7 @@ import csv
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from math import isfinite
 from pathlib import Path
 from statistics import mean
 from typing import NamedTuple
@@ -137,6 +138,10 @@ def pooled(rows):
     if any(type(r.clicks) is not int or type(r.impressions) is not int
            or not 0 <= r.clicks <= r.impressions for r in rows):
         raise ValueError("Invalid query counts")
+    # Search positions start at one and may be fractional averages.
+    if any(type(r.position) not in (int, float) or r.position < 1
+           or (type(r.position) is float and not isfinite(r.position)) for r in rows):
+        raise ValueError("Invalid query position. Check ranks before comparing periods")
     impressions = sum(r.impressions for r in rows)
     clicks = sum(r.clicks for r in rows)
     if impressions <= 0:
