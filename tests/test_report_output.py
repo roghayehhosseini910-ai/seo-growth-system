@@ -97,6 +97,26 @@ class EvidenceBoundaryTests(unittest.TestCase):
     def setUp(self):
         self.rows = list(fixture())
 
+    def test_fractional_rank_preserves_the_breakdown(self):
+        rows = [r._replace(position=2.5) if r.query == SPECIFIC else r for r in self.rows]
+        report = guide_report(rows, page_totals=self.totals, comparable=True)
+        self.assertIn("position 2.5 -> 2.5", report)
+        self.assertIn("volume +0, mix -960, within +0", report)
+        self.assertIn("These figures cannot establish a title effect.", report)
+
+    def test_bad_rank_blocks_advice_even_when_counts_match(self):
+        for rank in (None, True, "3", 0, -1, 0.5, float("nan"), float("inf")):
+            with self.subTest(rank=rank):
+                rows = self.rows.copy()
+                rows[0] = rows[0]._replace(position=rank)
+                report = guide_report(rows, page_totals=self.totals, comparable=True)
+                self.assertIn("Observed page clicks: 1,680 -> 720", report)
+                self.assertIn("Breakdown withheld", report)
+                self.assertIn("position", report)
+                self.assertIn("Human review required", report)
+                self.assertNotIn("Click change by component", report)
+                self.assertNotIn("before editing", report)
+
     def test_cli_labels_the_observed_population(self):
         self.assertIn("Matched queries only", render())
         self.assertNotIn("Page breakdown", render())
